@@ -31,19 +31,56 @@ python3 -m pip install pilk lameenc
 
 ## 安装
 
-方式一：在 WorkBuddy 中导入 `wechat-voice-export.zip`。
+安装后需**重启 WorkBuddy 客户端**才能生效。三种方式任选其一：
 
-方式二：把本仓库目录放到 `~/.workbuddy/skills/` 后重启客户端。
+### 方式一：从 GitHub 安装（推荐）
 
-## 用法
+```bash
+git clone https://github.com/ytxCells/wechat-voice-export-skill.git \
+    ~/.workbuddy/skills/wechat-voice-export
+```
 
-对 AI 客户端说人话即可，例如：
+### 方式二：导入 zip 包
 
-- "把 `~/Downloads/微信语音` 里的语音转成 MP3"
-- "导出微信语音，按原文件名保存"
-- "帮我整理语音文件，转换成 MP3 放到桌面"
+1. 下载 `wechat-voice-export.zip`（仓库 Releases 或本地打包）
+2. WorkBuddy 客户端 → 技能管理 → 导入 Skill → 选择该 zip
+3. 重启客户端
 
-Skill 会按 5 步工作流执行：确认来源 → 扫描清单 → 确认设置 → 批量转换 → 生成报告。详见 [`SKILL.md`](SKILL.md)。
+### 方式三：手动放置
+
+把 `wechat-voice-export/` 整个目录复制到 `~/.workbuddy/skills/`，重启客户端。
+
+> 用户级 Skills 路径：`~/.workbuddy/skills/`（所有项目可用）
+> 项目级 Skills 路径：`<项目>/.workbuddy/skills/`（仅该项目可用）
+
+### 验证安装
+
+重启后对 AI 说一句 **"导出微信语音"**，能进入语音扫描流程即表示安装成功。
+
+## 使用
+
+### 方式一：自然语言（推荐）
+
+直接对 AI 客户端说需求，Skill 会自动触发并引导：
+
+| 你说 | AI 会做 |
+|---|---|
+| "把 `~/Downloads/微信语音` 里的语音转成 MP3" | 扫描 → 列出清单 → 你确认 → 转换 → 出报告 |
+| "导出微信语音，按原文件名保存" | 同上，保留原文件名 |
+| "帮我整理语音文件，转成 MP3 放桌面" | 同上，输出到桌面 |
+
+**典型 3 步**：
+
+1. **给来源**：告诉 AI 语音目录路径；不确定就直接说"微信语音目录"，AI 会按 `references/paths.md` 的常见路径尝试扫描
+2. **确认清单**：AI 展示"发现 N 条语音"，你确认是否全部转换及输出设置
+3. **取结果**：AI 转换后给出报告（成功 / 失败 / 重复 / 耗时）和输出目录
+
+**首次使用提醒**：
+
+- macOS 访问 `~/Library/Containers/...` 需给 AI 客户端授予「完全磁盘访问权限」（系统设置 → 隐私与安全性 → 完全磁盘访问）
+- AI 会自动检查 `pilk` / `lameenc` 依赖，缺失时按提示安装即可
+
+Skill 内部按 5 步工作流执行：确认来源 → 扫描清单 → 确认设置 → 批量转换 → 生成报告。详见 [`SKILL.md`](SKILL.md)。
 
 ## 目录结构
 
@@ -58,7 +95,7 @@ wechat-voice-export/
     └── paths.md              # macOS 常见路径、权限、故障排查
 ```
 
-## 命令行直用
+## 命令行直用（进阶，可跳过 AI 客户端）
 
 ```bash
 # 1. 扫描
