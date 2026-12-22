@@ -3,50 +3,102 @@
 
 用法:
     python3 report.py <报告.json> [--output <报告.md>]
+
+兼容旧版报告（无 duplicate / elapsed_s / error_type 字段）。
 """
 
 import argparse
 import json
 import os
 import sys
+from collections import Counter
+
+ERROR_LABELS = {
+    "decode": "解码失败",
+    "encode": "编码失败",
+    "io": "文件读写错误",
+    "other": "其他错误",
+}
+
+
+def fmt_seconds(value):
+    """把秒数格式化为可读字符串。"""
+    if not isinstance(value, (int, float)):
+        return None
+    if value < 60:
+        return f"{value:.1f}s"
+    minutes, secs = divmod(value, 60)
+    return f"{int(minutes)}m{secs:.0f}s"
 
 
 def render(data):
     lines = [
         "# 微信语音转换报告",
         "",
-        f"- 输出目录：{data['out_dir']}",
-        f"- 总计：{data['total']} 条",
-        f"- 成功：{data['ok']} 条",
-        f"- 失败：{data['failed']} 条",
-        f"- 跳过：{data['skipped']} 条",
-        "",
+        f"- 输出目录：{data.get('out_dir', '未知')}",
+        f"- 总计：{data.get('total', 0)} 条",
+        f"- 成功：{data.get('ok', 0)} 条",
+        f"- 失败：{data.get('failed', 0)} 条",
+        f"- 跳过：{data.get('skipped', 0)} 条",
     ]
+
+    duplicate_count = data.get("duplicate", 0)
+    if duplicate_count:
+        lines.append(f"- 重复：{duplicate_count} 条（内容与已处理项相同，已跳过）")
+
+    elapsed = fmt_seconds(data.get("elapsed_s"))
+    if elapsed:
+        lines.append(f"- 总耗时：{elapsed}")
+    if data.get("workers"):
+        lines.append(f"- 并发数：{data['workers']}")
+    if data.get("name_rule"):
+        lines.append(f"- 命名规则：{data['name_rule']}")
+    lines.append("")
 
     results = data.get("results", {})
 
     if results.get("ok"):
-        lines += ["## 成功", "", "| 文件 | 时长 | 大小 |", "|---|---|---|"]
+        lines += ["## 成功", "", "| 文件 | 时长 | 大小 | 耗时 |", "|---|---|---|---|"]
         for item in results["ok"]:
             duration = item.get("duration_ms", 0)
             seconds = duration / 1000 if duration else 0
             size_kb = item.get("size", 0) / 1024
+            elapsed = fmt_seconds(item.get("elapsed_s"))
+            elapsed_cell = elapsed if elapsed else "-"
             lines.append(
-                f"| {item['name']} | {seconds:.1f}s | {size_kb:.0f} KB |"
+                f"| {item.get('name', '')} | {seconds:.1f}s | {size_kb:.0f} KB | {elapsed_cell} |"
             )
         lines.append("")
 
+    if results.get("duplicate"):
+        lines += [
+            "## 重复（内容相同，已跳过）", "",
+            "| 文件 | 与以下文件重复 |", "|---|---|",
+        ]
+        for item in results["duplicate"]:
+            dup_of = os.path.basename(item.get("duplicate_of", "未知"))
+            lines.append(f"| {os.path.basename(item.get('source', ''))} | {dup_of} |")
+        lines.append("")
+
     if results.get("skipped"):
-        lines += ["## 跳过（已存在）", ""]
+        lines += ["## 跳过（已存在 / 已完成）", ""]
         for item in results["skipped"]:
-            lines.append(f"- {item['source']}")
+            reason = item.get("reason", "")
+            lines.append(f"- {item.get('source', '')}" + (f" — {reason}" if reason else ""))
         lines.append("")
 
     if results.get("failed"):
         lines += ["## 失败（原始文件已保留）", "", "| 文件 | 原因 |", "|---|---|"]
         for item in results["failed"]:
             reason = item.get("reason", "").replace("|", "\\|")
-            lines.append(f"- {item['source']}：{reason}")
+            lines.append(f"- {item.get('source', '')}：{reason}")
+        lines.append("")
+
+        # 失败原因分类汇总
+        counter = Counter(item.get("error_type", "other") for item in results["failed"])
+        lines += ["### 失败原因分类", "", "| 类型 | 数量 |", "|---|---|"]
+        for err_type, count in counter.most_common():
+            lines.append(f"| {ERROR_LABELS.get(err_type, err_type)} | {count} |")
         lines.append("")
 
     return "\n".join(lines)

@@ -43,8 +43,12 @@ python3 <skill>/scripts/scan_voices.py "<来源目录>" --output /tmp/wx_voices.
 
 向用户确认：
 - 输出目录（默认 `~/Downloads/微信语音`）
-- 命名规则：`date`（日期_序号，默认）或 `orig`（保留原文件名）
+- 命名规则：`date`（日期_序号，默认）、`orig`（保留原文件名），或自定义模板
 - 比特率（默认 128）
+- 并发数（默认 4，机器弱可用 1）
+
+命名模板占位符：`{date}` `{time}` `{index}` `{orig}` `{hash8}`，例：
+`--name-template "{date}_{orig}_{index}"`。
 
 ### 第 4 步：执行转换
 
@@ -52,7 +56,15 @@ python3 <skill>/scripts/scan_voices.py "<来源目录>" --output /tmp/wx_voices.
 python3 <skill>/scripts/convert.py --manifest /tmp/wx_voices.json --out "<输出目录>" --name date --report /tmp/wx_report.json
 ```
 
-转换脚本自带幂等（目标已存在则跳过）、失败兜底（保留原始文件）、去重（基于源文件 MD5）。实时打印每条进度。
+转换脚本自带：
+- **幂等**：目标已存在则跳过
+- **断点续转**：状态文件 `<输出目录>/.wxstate.json` 记录每条状态（done/failed/duplicate），重跑自动跳过已完成项
+- **失败重试**：对上次失败的条目，加 `--retry-failed`
+- **内容去重**：按源文件 MD5，相同内容只转第一份，其余标"重复"
+- **失败兜底**：保留原始文件，仅清理临时 PCM
+- **并发**：`--workers N` 控制线程数，实时打印百分比进度
+
+禁用状态文件可加 `--no-state`；自定义状态路径用 `--state <路径>`。
 
 ### 第 5 步：生成并展示报告
 
@@ -60,7 +72,7 @@ python3 <skill>/scripts/convert.py --manifest /tmp/wx_voices.json --out "<输出
 python3 <skill>/scripts/report.py /tmp/wx_report.json
 ```
 
-把 Markdown 报告展示给用户，重点说明成功数、失败数、输出目录。有失败项时列出原因，提示原始文件已保留。
+把 Markdown 报告展示给用户，重点说明成功数、失败数、跳过数、重复数、耗时、输出目录。有失败项时列出原因分类汇总，提示原始文件已保留。
 
 ## 关键约束
 
@@ -73,8 +85,8 @@ python3 <skill>/scripts/report.py /tmp/wx_report.json
 ## 资源
 
 - `scripts/scan_voices.py`：扫描并识别 SILK 文件，输出 JSON 清单
-- `scripts/convert.py`：批量转换，支持幂等、去重、失败兜底
-- `scripts/report.py`：渲染 Markdown 报告
+- `scripts/convert.py`：批量转换，支持并发、断点续转、命名模板、内容去重、失败兜底
+- `scripts/report.py`：渲染 Markdown 报告（含失败分类、耗时统计）
 - `references/paths.md`：macOS 常见路径、权限、故障排查
 
 ## 常见用法示例

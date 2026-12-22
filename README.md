@@ -7,9 +7,12 @@
 ## 功能
 
 - 按**文件头**识别 SILK 语音，不依赖扩展名
-- 批量转换，自带幂等（目标已存在则跳过）、去重（源文件 MD5）、失败兜底（保留原始文件）
-- 支持两种命名：`日期_序号`（默认）或保留原文件名
-- 生成 Markdown 转换报告（成功 / 失败 / 跳过 + 时长 + 大小）
+- **并发批量**转换（`--workers N`，默认 4），实时百分比进度
+- **断点续转**：状态文件记录每条状态，重跑自动跳过已完成项；失败项可 `--retry-failed` 重试
+- **内容去重**：按源文件 MD5，相同内容只转第一份
+- **命名模板**：`{date}` `{time}` `{index}` `{orig}` `{hash8}` 自由组合
+- 幂等（目标已存在则跳过）、失败兜底（保留原始文件）
+- 生成 Markdown 转换报告（成功 / 失败分类 / 跳过 / 重复 / 耗时 / 大小）
 
 ## 范围限制
 
@@ -61,12 +64,29 @@ wechat-voice-export/
 # 1. 扫描
 python3 scripts/scan_voices.py "<来源目录>" --output /tmp/wx_voices.json
 
-# 2. 转换
-python3 scripts/convert.py --manifest /tmp/wx_voices.json --out "~/Downloads/微信语音" --name date --report /tmp/wx_report.json
+# 2. 转换（并发 4 线程 + 断点续转）
+python3 scripts/convert.py --manifest /tmp/wx_voices.json --out "~/Downloads/微信语音" \
+    --name date --workers 4 --report /tmp/wx_report.json
 
 # 3. 报告
 python3 scripts/report.py /tmp/wx_report.json
 ```
+
+### 常用变体
+
+```bash
+# 自定义命名：日期_原名_序号
+python3 scripts/convert.py --manifest /tmp/wx_voices.json --out "$OUT" \
+    --name-template "{date}_{orig}_{index}"
+
+# 重试上次失败的条目
+python3 scripts/convert.py --manifest /tmp/wx_voices.json --out "$OUT" --retry-failed
+
+# 串行、禁用状态文件
+python3 scripts/convert.py --manifest /tmp/wx_voices.json --out "$OUT" --workers 1 --no-state
+```
+
+状态文件默认在输出目录 `.wxstate.json`，记录每条源文件（按 MD5）的 done/failed/duplicate 状态。
 
 ## 隐私
 
