@@ -1,0 +1,84 @@
+---
+name: wechat-voice-export
+description: 扫描 macOS 本地已落盘的微信 SILK 语音文件（.amr/.silk/.aud），批量转换为通用 MP3，并提供语音清单管理与转换报告。此技能应在用户要求"导出微信语音""语音转 MP3""批量转换微信语音""整理/管理语音文件"等场景时使用。仅支持文件模式（已落盘的 SILK 文件），不处理微信 4.x 数据库内的语音。
+agent_created: true
+---
+
+# 微信语音导出与转 MP3
+
+## 概述
+
+把 macOS 上已落盘的微信 SILK v3 语音文件批量转换为 MP3，全程本地处理、不联网、不上传。适用于微信 3.x 的 `FileStorage/Voice/` 目录，或用户手动导出的 `.amr`/`.silk` 文件集合。
+
+**范围限制**：本技能仅处理文件模式（磁盘上的 SILK 文件）。微信 4.x 语音存于加密数据库 BLOB 中，本技能不处理；如用户需要，明确告知此限制。
+
+## 环境准备
+
+首次使用前检查依赖，缺失则安装：
+
+```bash
+python3 -c "import pilk, lameenc" 2>/dev/null || python3 -m pip install pilk lameenc
+```
+
+- `pilk`：SILK v3 → PCM，原生支持微信 `\x02` 头
+- `lameenc`：PCM → MP3，macOS 有预编译 wheel，无需 ffmpeg
+
+## 工作流程
+
+严格按以下顺序执行，每步都向用户反馈结果。
+
+### 第 1 步：确认来源目录
+
+用户给出目录路径，或未给出时，询问语音文件所在目录。可参考 `references/paths.md` 中的常见路径。若用户不确定路径，主动在这些常见目录尝试扫描。
+
+### 第 2 步：扫描语音清单
+
+```bash
+python3 <skill>/scripts/scan_voices.py "<来源目录>" --output /tmp/wx_voices.json
+```
+
+脚本按文件头识别 SILK，输出条数与跳过数。向用户展示"发现 N 条语音"，让用户确认是否全部转换。
+
+### 第 3 步：确认输出设置
+
+向用户确认：
+- 输出目录（默认 `~/Downloads/微信语音`）
+- 命名规则：`date`（日期_序号，默认）或 `orig`（保留原文件名）
+- 比特率（默认 128）
+
+### 第 4 步：执行转换
+
+```bash
+python3 <skill>/scripts/convert.py --manifest /tmp/wx_voices.json --out "<输出目录>" --name date --report /tmp/wx_report.json
+```
+
+转换脚本自带幂等（目标已存在则跳过）、失败兜底（保留原始文件）、去重（基于源文件 MD5）。实时打印每条进度。
+
+### 第 5 步：生成并展示报告
+
+```bash
+python3 <skill>/scripts/report.py /tmp/wx_report.json
+```
+
+把 Markdown 报告展示给用户，重点说明成功数、失败数、输出目录。有失败项时列出原因，提示原始文件已保留。
+
+## 关键约束
+
+1. **隐私优先**：全程本地处理，不上传任何语音数据。
+2. **不破坏源文件**：只读原始文件，转换失败也不删除；仅清理临时 PCM。
+3. **幂等**：默认不覆盖已存在的目标文件，除非用户明确要求 `--overwrite`。
+4. **失败不中断**：单条失败不影响批量，最终统一报告。
+5. **权限提示**：若扫描为 0 且怀疑权限问题，提示用户为 AI 客户端授予「完全磁盘访问权限」。
+
+## 资源
+
+- `scripts/scan_voices.py`：扫描并识别 SILK 文件，输出 JSON 清单
+- `scripts/convert.py`：批量转换，支持幂等、去重、失败兜底
+- `scripts/report.py`：渲染 Markdown 报告
+- `references/paths.md`：macOS 常见路径、权限、故障排查
+
+## 常见用法示例
+
+- "把 `~/Downloads/微信语音` 里的语音转成 MP3"
+- "导出微信语音，按原文件名保存"
+- "帮我整理语音文件，转换成 MP3 放到桌面"
